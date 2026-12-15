@@ -46,7 +46,23 @@ const char *fwVersionStr = "V1.0";
 const char *bdate = __DATE__;
 const char *btime = __TIME__;
 
-/*
+/* menu stuff */
+const char *step_names[4] = 
+{
+	"Full",
+	"Half",
+	"Qrtr",
+	"----",
+};
+
+
+const char *dir_names[2] = 
+{
+	"CW ",
+	"CCW",
+};
+
+/*s
  * Convert HSV triple to RGB triple
  * use algorithm from
  * http://en.wikipedia.org/wiki/HSL_and_HSV#Converting_to_RGB
@@ -174,13 +190,15 @@ int main()
 	}
 	sprintf(textbuf, "%d found", nslv);
 	gfx_drawstr(0, 8, textbuf);
-
+	
 	/* display results */
 	printf("Looping...\n");
 	uint8_t read_buff[4] = {0};
 	uint8_t led_data[3], hsv[3];
 	uint8_t enc_accum[8] = {0}, slvcnt = 0;
 	hsv[1] = hsv[2] = 255;
+	uint8_t item = 0;
+	uint8_t types[8] = {0};
 	while(1)
 	{
 		// base location
@@ -217,6 +235,59 @@ int main()
 		
 		// Send LED color
 		i2c_master_reg_set_multi(slv_addr[slvcnt], 0, led_data, 3);
+		
+		// Render type 
+		sprintf(textbuf, "%s", step_names[types[slvcnt]&3]);
+		gfx_set_txtmode(item == slvcnt*2);
+		gfx_drawstr(0, baseloc+16, textbuf);
+		sprintf(textbuf, "%s", dir_names[(types[slvcnt]&4)>>2]);
+		gfx_set_txtmode(item == slvcnt*2+1);
+		gfx_drawstr(0, baseloc+24, textbuf);
+		gfx_set_txtmode(0);
+		
+		// update menuing
+		if(SysTick_button_fe(BTN_DOWN))
+		{
+			if(item < nslv*2 - 1)
+				item++;
+		}
+		else if(SysTick_button_fe(BTN_UP))
+		{
+			if(item > 0)
+				item--;
+		}
+		
+		// Update types
+		if(SysTick_button_fe(BTN_LEFT))
+		{
+			if(item & 1)
+			{
+				types[item/2] ^= 0x04;
+			}
+			else
+			{
+				uint8_t temp = types[item/2];
+				temp = temp + 1;
+				temp = temp > 2 ? 2 : temp;
+				types[item/2] = temp;
+			}
+			i2c_master_reg_set(slv_addr[item/2], 5, types[item/2]);
+		}
+		else if(SysTick_button_fe(BTN_RIGHT))
+		{
+			if(item & 1)
+			{
+				types[item/2] ^= 0x04;
+			}
+			else
+			{
+				uint8_t temp = types[item/2];
+				temp = temp - 1;
+				temp = temp > 2 ? 0 : temp;
+				types[item/2] = temp;
+			}
+			i2c_master_reg_set(slv_addr[item/2], 5, types[item/2]);
+		}
 		
 		// next encoder
 		slvcnt++;
